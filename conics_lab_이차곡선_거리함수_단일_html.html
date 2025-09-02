@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Conics Lab — 이차곡선 × 거리함수 실습</title>
+  <style>
+    :root{
+      --bg:#0b0f14; --panel:#121922; --ink:#e8f0ff; --muted:#9bb0c8; --accent:#6bdcff; --accent2:#b99cff; --ok:#7cf7c5; --warn:#ffd166; --err:#ff7b7b;
+      --grid:#1b2838; --axis:#375270; --handle:#ffcc66;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,Apple Color Emoji,Segoe UI Emoji;}
+    .app{display:grid;grid-template-rows:auto 1fr;gap:8px;height:100%;}
+    header{display:flex;align-items:center;gap:12px;padding:10px 14px;background:linear-gradient(90deg,var(--panel),#0f1722);border-bottom:1px solid #0e141d;position:sticky;top:0;z-index:10}
+    header h1{font-size:18px;font-weight:700;margin:0;letter-spacing:.2px}
+    header .spacer{flex:1}
+    header button, header select{background:#0e1621;color:var(--ink);border:1px solid #1a2533;border-radius:8px;padding:7px 10px;cursor:pointer}
+    header button:hover{background:#122033}
+
+    .main{display:grid;grid-template-columns:340px 1fr 360px;gap:10px;padding:10px;height:calc(100% - 60px)}
+    aside, .right{background:var(--panel);border:1px solid #0e141d;border-radius:12px;overflow:auto}
+
+    .section{border-top:1px solid #0e141d}
+    .section:first-child{border-top:none}
+    .section h3{margin:0;padding:12px 14px;background:#0e1621;border-bottom:1px solid #0e141d;font-size:14px;letter-spacing:.2px}
+    .controls{padding:10px 12px;display:grid;gap:10px}
+    .row{display:grid;grid-template-columns:120px 1fr;align-items:center;gap:10px}
+    .row label{font-size:12px;color:var(--muted)}
+    input[type="range"]{width:100%}
+    .small{font-size:12px;color:var(--muted)}
+    .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+    .toggle{display:flex;align-items:center;gap:8px}
+
+    #canvasWrap{position:relative;background:#0a0f15;border:1px solid #0e141d;border-radius:12px;overflow:hidden}
+    canvas{display:block;width:100%;height:100%}
+    .hud{position:absolute;left:8px;bottom:8px;display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--muted);background:rgba(10,15,21,.6);backdrop-filter:blur(6px);padding:8px 10px;border-radius:8px;border:1px solid #101826}
+    .badge{display:inline-block;padding:2px 6px;border-radius:999px;border:1px solid #213348;background:#0e1621;color:var(--ink);font-weight:600;font-size:11px}
+    .legend{display:flex;flex-wrap:wrap;gap:6px}
+
+    .math{padding:12px;line-height:1.5}
+    .pill{padding:3px 8px;border-radius:999px;background:#0e1621;border:1px solid #152131;color:var(--muted);font-size:12px}
+    .code{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;background:#0e1621;border:1px solid #152131;border-radius:6px;padding:2px 6px}
+    .divider{height:1px;background:#0e141d;margin:10px 0}
+
+    .handle{position:absolute;width:14px;height:14px;border-radius:50%;background:var(--handle);border:2px solid #0007;transform:translate(-50%,-50%);cursor:grab}
+    .handle:active{cursor:grabbing}
+
+    .kbd{padding:1px 6px;border-radius:6px;border:1px solid #203246;background:#0f1722;font-size:11px}
+
+    .note{font-size:11px;color:var(--muted)}
+    a{color:var(--accent)}
+  </style>
+  <!-- MathJax for formulas -->
+  <script>
+    window.MathJax = { tex: {inlineMath: [["$","$"],["\\(","\\)"]]} };
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>Conics Lab <span class="small">— 이차곡선 × 거리함수</span></h1>
+    <div class="spacer"></div>
+    <button id="resetBtn" title="초기화(R)">Reset</button>
+    <button id="pngBtn" title="PNG로 내보내기">Export PNG</button>
+    <button id="saveBtn" title="상태 저장(JSON)">Save</button>
+    <button id="loadBtn" title="상태 불러오기">Load</button>
+  </header>
+
+  <div class="main">
+    <!-- Left controls -->
+    <aside>
+      <div class="section">
+        <h3>정의 / 종류</h3>
+        <div class="controls">
+          <div class="row"><label>이차곡선</label>
+            <select id="conicType">
+              <option value="ellipse">타원 (합=상수)</option>
+              <option value="hyperbola">쌍곡선 (차=상수)</option>
+              <option value="parabola">포물선 (초점–준선)</option>
+              <option value="apollonius">아폴로니우스 (비=상수)</option>
+            </select>
+          </div>
+          <div id="paramEllipse" class="row"><label>합 $s$</label><input type="range" id="sumS" min="1" max="30" step="0.1"><span class="small" id="sumSLabel"></span></div>
+          <div id="paramHyper" class="row" style="display:none"><label>차 $h$</label><input type="range" id="diffH" min="0" max="20" step="0.1"><span class="small" id="diffHLabel"></span></div>
+          <div id="paramParab" class="row" style="display:none"><label>동등값</label><input type="range" id="parabVal" min="0" max="20" step="0.1"><span class="small" id="parabValLabel"></span></div>
+          <div id="paramApoll" class="row" style="display:none"><label>비 $k$</label><input type="range" id="ratioK" min="0.1" max="5" step="0.01"><span class="small" id="ratioKLabel"></span></div>
+        </div>
+      </div>
+
+      <div class="section">
+        <h3>거리(메트릭)</h3>
+        <div class="controls">
+          <div class="row"><label>종류</label>
+            <select id="metric">
+              <option value="lp">$L^p$ (일반)</option>
+              <option value="l1">$L^1$ (택시)</option>
+              <option value="l2" selected>$L^2$ (유클리드)</option>
+              <option value="linf">$L^\infty$ (체비셰프)</option>
+            </select>
+          </div>
+          <div class="row" id="pRow"><label>$p$</label><input type="range" id="pVal" min="1" max="10" step="0.01"><span class="small" id="pLabel"></span></div>
+          <div class="grid2">
+            <div class="row"><label>축 스케일 $\alpha$</label><input type="range" id="scaleX" min="0.2" max="3" step="0.01"><span class="small" id="scaleXLabel"></span></div>
+            <div class="row"><label>축 스케일 $\beta$</label><input type="range" id="scaleY" min="0.2" max="3" step="0.01"><span class="small" id="scaleYLabel"></span></div>
+          </div>
+          <div class="row"><label>회전 $\theta$ (도)</label><input type="range" id="theta" min="0" max="180" step="1"><span class="small" id="thetaLabel"></span></div>
+          <div class="toggle"><input type="checkbox" id="showUnit" checked><label for="showUnit">단위원(유닛볼) 표시</label></div>
+          <div class="toggle"><input type="checkbox" id="showDual" ><label for="showDual">쌍대 단위원 표시</label></div>
+        </div>
+      </div>
+
+      <div class="section">
+        <h3>초점 / 준선</h3>
+        <div class="controls">
+          <div class="row"><label>초점 $F_1$</label><div><span class="small" id="f1Label"></span></div></div>
+          <div class="row"><label>초점 $F_2$</label><div><span class="small" id="f2Label"></span></div></div>
+          <div class="row"><label>준선 각도 $\phi$</label><input type="range" id="phi" min="0" max="180" step="1"><span class="small" id="phiLabel"></span></div>
+          <div class="row"><label>준선 오프셋 $b$</label><input type="range" id="bLine" min="-10" max="10" step="0.1"><span class="small" id="bLabel"></span></div>
+          <div class="small">준선: $\{x:\langle n,x\rangle=b\}$, $n=(\cos\phi,\sin\phi)$</div>
+        </div>
+      </div>
+
+      <div class="section">
+        <h3>보기 / 상호작용</h3>
+        <div class="controls">
+          <div class="toggle"><input type="checkbox" id="showGrid" checked><label for="showGrid">격자</label></div>
+          <div class="toggle"><input type="checkbox" id="showAxes" checked><label for="showAxes">좌표축</label></div>
+          <div class="toggle"><input type="checkbox" id="showFeatures" checked><label for="showFeatures">특징요소(초점/준선/꼭짓점 근사)</label></div>
+          <div class="toggle"><input type="checkbox" id="testMode"><label for="testMode">테스트 포인트 모드</label></div>
+          <div class="row"><label>컨투어 해상도</label><input type="range" id="res" min="50" max="400" step="10"><span class="small" id="resLabel"></span></div>
+          <div class="small">드래그: 포인트 이동 / <span class="kbd">Space</span> + 드래그: 팬 / 마우스휠: 줌</div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Center canvas -->
+    <div id="canvasWrap">
+      <canvas id="view" width="1200" height="900" aria-label="plot"></canvas>
+      <div class="hud" id="hud">
+        <div><span class="badge" id="metricBadge"></span> <span class="badge" id="typeBadge"></span></div>
+        <div>스케일: <span id="scaleInfo"></span> | 중심: <span id="centerInfo"></span></div>
+        <div class="legend">
+          <span class="pill">이차곡선</span>
+          <span class="pill" style="border-color:#274a2e">단위원</span>
+          <span class="pill" style="border-color:#4a273f">쌍대 단위원</span>
+          <span class="pill" style="border-color:#4a3627">준선</span>
+          <span class="pill" style="border-color:#273f4a">초점</span>
+        </div>
+      </div>
+      <div class="handle" id="hF1" title="초점 F1"></div>
+      <div class="handle" id="hF2" title="초점 F2"></div>
+      <div class="handle" id="hTest" title="테스트 포인트" style="display:none"></div>
+    </div>
+
+    <!-- Right panel: formulas & notes -->
+    <div class="right">
+      <div class="section">
+        <h3>현재 수식</h3>
+        <div class="math" id="mathBox"></div>
+      </div>
+      <div class="section">
+        <h3>도움말 / 팁</h3>
+        <div class="math">
+          <p><b>직선까지의 거리(일반 노름)</b><br>
+          $\mathrm{dist}_{\|\cdot\|}(x,\{\langle n,z\rangle=b\})=\dfrac{|\langle n,x\rangle-b|}{\|n\|_*}$, 여기서 $\|\cdot\|_*$는 쌍대노름.</p>
+          <p><b>쌍대노름</b> — 만약 $\|x\|=\|A x\|_p$라면 $\|v\|_*=\|A^{-\top}v\|_{p^*}$, $\tfrac1p+\tfrac1{p^*}=1$.</p>
+          <div class="divider"></div>
+          <p>컨트롤을 바꿔 보면서 유클리드($L^2$)과 $L^1, L^\infty, L^p$에서 <b>동치성 붕괴</b>가 어떻게 나타나는지 확인해 보세요.</p>
+        </div>
+      </div>
+      <div class="section">
+        <h3>상태(JSON)</h3>
+        <div class="math"><textarea id="stateBox" style="width:100%;height:180px;background:#0e1621;color:var(--ink);border:1px solid #152131;border-radius:8px"></textarea>
+          <div class="small">상태 저장/불러오기 버튼을 이용하거나, 이 텍스트를 복사/붙여넣기 하세요.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ====== 유틸 ======
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const lerp=(a,b,t)=>a+(b-a)*t;
+const TAU=Math.PI*2;
+const DEG=Math.PI/180;
+function rot(c){const k=Math.cos(c),s=Math.sin(c);return [[k,-s],[s,k]]}
+function mul2(A,x){return [A[0][0]*x[0]+A[0][1]*x[1],A[1][0]*x[0]+A[1][1]*x[1]]}
+function inv2(A){const d=A[0][0]*A[1][1]-A[0][1]*A[1][0];return [[ A[1][1]/d,-A[0][1]/d],[-A[1][0]/d, A[0][0]/d]]}
+function add(a,b){return [a[0]+b[0],a[1]+b[1]]}
+function sub(a,b){return [a[0]-b[0],a[1]-b[1]]}
+function dot(a,b){return a[0]*b[0]+a[1]*b[1]}
+function norm2(v){return Math.hypot(v[0],v[1])}
+
+// ====== 상태 ======
+const state={
+  type:'ellipse',
+  metric:'l2', p:2, scale:[1,1], theta:0,
+  F1:[-3,0], F2:[3,0],
+  linePhi:0, lineB:0,
+  sumS:10, diffH:4, parabVal:3, ratioK:1.4,
+  show:{grid:true, axes:true, features:true, unit:true, dual:false},
+  view:{cx:0, cy:0, scale:40}, // px per unit
+  res:220,
+  testMode:false, testP:[1,2]
+};
+
+// ====== DOM ======
+const $=sel=>document.querySelector(sel);
+const canvas=$('#view');
+const ctx=canvas.getContext('2d');
+const wrap=$('#canvasWrap');
+// controls
+const conicType=$('#conicType');
+const metricSel=$('#metric');
+const pRow=$('#pRow'), pVal=$('#pVal'), pLabel=$('#pLabel');
+const scaleX=$('#scaleX'), scaleY=$('#scaleY'), scaleXLabel=$('#scaleXLabel'), scaleYLabel=$('#scaleYLabel');
+const theta=$('#theta'), thetaLabel=$('#thetaLabel');
+const showUnit=$('#showUnit'), showDual=$('#showDual');
+const sumS=$('#sumS'), sumSLabel=$('#sumSLabel');
+const diffH=$('#diffH'), diffHLabel=$('#diffHLabel');
+const parabVal=$('#parabVal'), parabValLabel=$('#parabValLabel');
+const ratioK=$('#ratioK'), ratioKLabel=$('#ratioKLabel');
+const phi=$('#phi'), phiLabel=$('#phiLabel');
+const bLine=$('#bLine'), bLabel=$('#bLabel');
+const showGrid=$('#showGrid'), showAxes=$('#showAxes'), showFeatures=$('#showFeatures');
+const res=$('#res'), resLabel=$('#resLabel');
+const testMode=$('#testMode');
+const f1Label=$('#f1Label'), f2Label=$('#f2Label');
+const resetBtn=$('#resetBtn'), pngBtn=$('#pngBtn'), saveBtn=$('#saveBtn'), loadBtn=$('#loadBtn');
+const mathBox=$('#mathBox'), stateBox=$('#stateBox');
+const metricBadge=$('#metricBadge'), typeBadge=$('#typeBadge');
+const scaleInfo=$('#scaleInfo'), centerInfo=$('#centerInfo');
+const hF1=$('#hF1'), hF2=$('#hF2'), hTest=$('#hTest');
+
+// params init
+function syncControls(){
+  conicType.value=state.type;
+  metricSel.value=state.metric;
+  pVal.value=state.p; pLabel.textContent=state.p.toFixed(2);
+  pRow.style.display = (state.metric==='lp')?'' : 'none';
+  scaleX.value=state.scale[0]; scaleY.value=state.scale[1];
+  theta.value=state.theta/DEG; thetaLabel.textContent=(state.theta/DEG).toFixed(0)+'°';
+  scaleXLabel.textContent=state.scale[0].toFixed(2);
+  scaleYLabel.textContent=state.scale[1].toFixed(2);
+  showUnit.checked=state.show.unit; showDual.checked=state.show.dual;
+  sumS.value=state.sumS; sumSLabel.textContent=state.sumS.toFixed(2);
+  diffH.value=state.diffH; diffHLabel.textContent=state.diffH.toFixed(2);
+  parabVal.value=state.parabVal; parabValLabel.textContent=state.parabVal.toFixed(2);
+  ratioK.value=state.ratioK; ratioKLabel.textContent=state.ratioK.toFixed(2);
+  phi.value=state.linePhi/DEG; phiLabel.textContent=(state.linePhi/DEG|0)+"°";
+  bLine.value=state.lineB; bLabel.textContent=state.lineB.toFixed(2);
+  showGrid.checked=state.show.grid; showAxes.checked=state.show.axes; showFeatures.checked=state.show.features;
+  res.value=state.res; resLabel.textContent=state.res;
+  testMode.checked=state.testMode; hTest.style.display=state.testMode?"":"none";
+  metricBadge.textContent=metricLabel(); typeBadge.textContent=typeLabel();
+  f1Label.textContent=`(${state.F1[0].toFixed(2)}, ${state.F1[1].toFixed(2)})`;
+  f2Label.textContent=`(${state.F2[0].toFixed(2)}, ${state.F2[1].toFixed(2)})`;
+  updateHandles();
+  updateMath();
+}
+
+function metricLabel(){
+  switch(state.metric){
+    case 'l1': return 'L¹ (택시)';
+    case 'l2': return 'L² (유클리드)';
+    case 'linf': return 'L^∞ (체비셰프)';
+    case 'lp': return `L^p (p=${state.p.toFixed(2)})`;
+  }
+}
+function typeLabel(){
+  return {ellipse:'타원', hyperbola:'쌍곡선', parabola:'포물선', apollonius:'아폴로니우스'}[state.type];
+}
+
+// ====== 좌표 변환 ======
+function worldToScreen([x,y]){const s=state.view.scale; const cx=canvas.width/2, cy=canvas.height/2; return [cx+(x-state.view.cx)*s, cy-(y-state.view.cy)*s];}
+function screenToWorld([X,Y]){const s=state.view.scale; const cx=canvas.width/2, cy=canvas.height/2; return [state.view.cx+(X-cx)/s, state.view.cy-(Y-cy)/s];}
+
+function updateHandles(){
+  const p1=worldToScreen(state.F1); hF1.style.left=p1[0]+"px"; hF1.style.top=p1[1]+"px";
+  const p2=worldToScreen(state.F2); hF2.style.left=p2[0]+"px"; hF2.style.top=p2[1]+"px";
+  if(state.testMode){const pt=worldToScreen(state.testP); hTest.style.left=pt[0]+"px"; hTest.style.top=pt[1]+"px";}
+}
+
+// ====== 메트릭 정의 ======
+function AfromParams(){ // A such that ||x|| = ||A x||_p
+  const R=rot(state.theta);
+  const D=[[1/state.scale[0],0],[0,1/state.scale[1]]];
+  // A = D * R^T  (회전 후 축척)
+  const RT=[[R[0][0],R[1][0]],[R[0][1],R[1][1]]];
+  return [[D[0][0]*RT[0][0]+D[0][1]*RT[1][0], D[0][0]*RT[0][1]+D[0][1]*RT[1][1]],
+          [D[1][0]*RT[0][0]+D[1][1]*RT[1][0], D[1][0]*RT[0][1]+D[1][1]*RT[1][1]]];
+}
+function norm_p_vec(v,p){if(p===Infinity) return Math.max(Math.abs(v[0]),Math.abs(v[1])); if(p===1) return Math.abs(v[0])+Math.abs(v[1]); return Math.pow(Math.abs(v[0])**p + Math.abs(v[1])**p, 1/p)}
+function dual_p(p){ if(p===1) return Infinity; if(p===Infinity) return 1; return p/(p-1); }
+
+function metricDist(a,b){ // dist between points under chosen metric
+  const v=sub(a,b);
+  const A=AfromParams();
+  let p=2;
+  if(state.metric==='l1') p=1; else if(state.metric==='l2') p=2; else if(state.metric==='linf') p=Infinity; else if(state.metric==='lp') p=state.p;
+  const Av=mul2(A,v);
+  return norm_p_vec(Av,p);
+}
+
+function dualNorm(n){ // ||n||_*
+  let p=2; if(state.metric==='l1') p=1; else if(state.metric==='l2') p=2; else if(state.metric==='linf') p=Infinity; else if(state.metric==='lp') p=state.p;
+  const pstar = dual_p(p);
+  const A=AfromParams();
+  const AinvT = inv2(A); // since AinvT = A^{-T} = (A^{-1})^T ; but inv2 returns inverse, we then transpose
+  const AinvTT=[[AinvT[0][0],AinvT[1][0]],[AinvT[0][1],AinvT[1][1]]];
+  const y=mul2(AinvTT,n);
+  return norm_p_vec(y,pstar);
+}
+
+function lineDistance(x){ // dist to line <n,z>=b
+  const n=[Math.cos(state.linePhi), Math.sin(state.linePhi)];
+  const b=state.lineB; return Math.abs(dot(n,x)-b) / dualNorm(n);
+}
+
+// ====== 암시 함수 ======
+function fieldValue(x){
+  // returns f(x) so that f=0 is the conic boundary
+  const d1=metricDist(x,state.F1), d2=metricDist(x,state.F2);
+  if(state.type==='ellipse') return (d1+d2)-state.sumS;
+  if(state.type==='hyperbola') return Math.abs(d1-d2)-state.diffH;
+  if(state.type==='parabola') return metricDist(x,state.F1) - lineDistance(x); // parabVal: allow shifting equal value
+  if(state.type==='apollonius') return d1 - state.ratioK * d2;
+  return 0;
+}
+
+// ====== 마칭 스퀘어즈 ======
+function contourMarch(minX,maxX,minY,maxY, nx,ny){
+  // returns array of polylines; grid size nx*ny
+  const dx=(maxX-minX)/nx, dy=(maxY-minY)/ny;
+  const vals=[]; for(let j=0;j<=ny;j++){ vals[j]=[]; for(let i=0;i<=nx;i++){ const x=minX+i*dx, y=minY+j*dy; vals[j][i]=fieldValue([x,y]); }}
+  const lines=[];
+  function interp(ax,ay,bx,by,va,vb){ const t=va/(va-vb); return [ax + t*(bx-ax), ay + t*(by-ay)]; }
+  for(let j=0;j<ny;j++){
+    for(let i=0;i<nx;i++){
+      const v00=vals[j][i], v10=vals[j][i+1], v01=vals[j+1][i], v11=vals[j+1][i+1];
+      const caseId=(v00>0)<<3 | (v10>0)<<2 | (v11>0)<<1 | (v01>0);
+      if(caseId===0 || caseId===15) continue;
+      const x0=minX+i*dx, y0=minY+j*dy;
+      const pts=[];
+      // edges: E0: (x0,y0)-(x0+dx,y0); E1: (x0+dx,y0)-(x0+dx,y0+dy); E2: (x0+dx,y0+dy)-(x0,y0+dy); E3: (x0,y0+dy)-(x0,y0)
+      const e=[null,null,null,null];
+      if((v00>0)!=(v10>0)) e[0]=interp(x0,y0,x0+dx,y0,v00,v10);
+      if((v10>0)!=(v11>0)) e[1]=interp(x0+dx,y0,x0+dx,y0+dy,v10,v11);
+      if((v11>0)!=(v01>0)) e[2]=interp(x0+dx,y0+dy,x0,y0+dy,v11,v01);
+      if((v01>0)!=(v00>0)) e[3]=interp(x0,y0+dy,x0,y0,v01,v00);
+      // resolve cases; create small segments between available edge points in order
+      const edgePairs={1:[3,2],2:[2,1],3:[3,1],4:[0,1],5:[[0,3],[1,2]],6:[0,2],7:[3,0],8:[3,0],9:[0,2],10:[[0,1],[2,3]],11:[0,1],12:[3,1],13:[2,1],14:[3,2]};
+      const ep=edgePairs[caseId];
+      if(!ep) continue;
+      const addSeg=(a,b)=>{ if(e[a]&&e[b]) lines.push([e[a],e[b]]); };
+      if(Array.isArray(ep[0])){ addSeg(ep[0][0],ep[0][1]); addSeg(ep[1][0],ep[1][1]); }
+      else addSeg(ep[0],ep[1]);
+    }
+  }
+  // simple path stitching
+  const paths=[]; const used=new Array(lines.length).fill(false);
+  for(let i=0;i<lines.length;i++){
+    if(used[i]) continue; used[i]=true; const path=[lines[i][0],lines[i][1]];
+    let extended=true; while(extended){ extended=false; for(let j=0;j<lines.length;j++){ if(used[j]) continue; const a=lines[j][0], b=lines[j][1];
+      const pe=path[path.length-1]; const ps=path[0];
+      if(dist2(pe,a)<1e-9){ path.push(b); used[j]=true; extended=true; }
+      else if(dist2(pe,b)<1e-9){ path.push(a); used[j]=true; extended=true; }
+      else if(dist2(ps,a)<1e-9){ path.unshift(b); used[j]=true; extended=true; }
+      else if(dist2(ps,b)<1e-9){ path.unshift(a); used[j]=true; extended=true; }
+    }}
+    paths.push(path);
+  }
+  return paths;
+}
+function dist2(a,b){const dx=a[0]-b[0], dy=a[1]-b[1]; return dx*dx+dy*dy}
+
+// ====== 렌더링 ======
+function draw(){
+  const W=canvas.width, H=canvas.height; ctx.clearRect(0,0,W,H);
+  // background
+  ctx.fillStyle='#0a0f15'; ctx.fillRect(0,0,W,H);
+  scaleInfo.textContent = state.view.scale.toFixed(1)+' px/u';
+  centerInfo.textContent = `(${state.view.cx.toFixed(2)}, ${state.view.cy.toFixed(2)})`;
+
+  // grid & axes
+  if(state.show.grid) drawGrid();
+  if(state.show.axes) drawAxes();
+
+  // directrix line
+  if(state.show.features){ drawDirectrix(); }
+
+  // unit balls
+  if(state.show.unit) drawUnitBall(false);
+  if(state.show.dual) drawUnitBall(true);
+
+  // contour
+  drawConic();
+
+  // foci and test point
+  if(state.show.features){ drawFoci(); }
+  if(state.testMode){ drawTestPoint(); }
+}
+
+function drawGrid(){
+  const s=state.view.scale; const stepPix=50; const step=stepPix/s; // unit step
+  const cx=canvas.width/2, cy=canvas.height/2;
+  const minx=screenToWorld([0,0])[0], maxx=screenToWorld([canvas.width,0])[0];
+  const miny=screenToWorld([0,canvas.height])[1], maxy=screenToWorld([0,0])[1];
+  const startX=Math.floor(minx/step)*step, endX=Math.ceil(maxx/step)*step;
+  const startY=Math.floor(miny/step)*step, endY=Math.ceil(maxy/step)*step;
+  ctx.strokeStyle=getCss('--grid'); ctx.lineWidth=1;
+  ctx.beginPath();
+  for(let x=startX; x<=endX; x+=step){ const X=worldToScreen([x,0])[0]; ctx.moveTo(X,0); ctx.lineTo(X,canvas.height); }
+  for(let y=startY; y<=endY; y+=step){ const Y=worldToScreen([0,y])[1]; ctx.moveTo(0,Y); ctx.lineTo(canvas.width,Y); }
+  ctx.stroke();
+}
+function drawAxes(){
+  ctx.strokeStyle=getCss('--axis'); ctx.lineWidth=1.5;
+  ctx.beginPath();
+  const X0=worldToScreen([0,0])[0]; ctx.moveTo(X0,0); ctx.lineTo(X0,canvas.height);
+  const Y0=worldToScreen([0,0])[1]; ctx.moveTo(0,Y0); ctx.lineTo(canvas.width,Y0);
+  ctx.stroke();
+}
+function getCss(v){return getComputedStyle(document.documentElement).getPropertyValue(v).trim()}
+
+function drawDirectrix(){
+  const n=[Math.cos(state.linePhi), Math.sin(state.linePhi)]; const b=state.lineB;
+  // points on line satisfy n·x=b. Choose a direction t perpendicular to n
+  const t=[-n[1], n[0]];
+  // Find a point x0 = b * n (since ||n||=1 in Euclidean dot), then draw long segment along t
+  const x0=[n[0]*b, n[1]*b];
+  const L=1000; // long
+  const a=worldToScreen(add(x0,[-L*t[0],-L*t[1]]));
+  const c=worldToScreen(add(x0,[ L*t[0], L*t[1]]));
+  ctx.strokeStyle='#8b6b3c'; ctx.lineWidth=2; ctx.setLineDash([6,6]);
+  ctx.beginPath(); ctx.moveTo(a[0],a[1]); ctx.lineTo(c[0],c[1]); ctx.stroke(); ctx.setLineDash([]);
+}
+
+function drawFoci(){
+  for(const [i,F] of [[1,state.F1],[2,state.F2]]){
+    const p=worldToScreen(F); ctx.fillStyle='#2b5165'; ctx.beginPath(); ctx.arc(p[0],p[1],6,0,TAU); ctx.fill(); ctx.strokeStyle='#19303c'; ctx.stroke();
+  }
+}
+
+function drawUnitBall(dual=false){
+  // param by direction u: boundary r u where r = 1 / ||A u||_p  (dual: r = 1 / ||A^{-T} u||_{p*})
+  const steps=256; const pts=[];
+  let p=2; if(state.metric==='l1') p=1; else if(state.metric==='l2') p=2; else if(state.metric==='linf') p=Infinity; else if(state.metric==='lp') p=state.p;
+  const pstar=dual_p(p);
+  const A=AfromParams();
+  const Ainv=inv2(A), AinvT=[[Ainv[0][0],Ainv[1][0]],[Ainv[0][1],Ainv[1][1]]];
+  for(let i=0;i<=steps;i++){
+    const t=i/steps*TAU; const u=[Math.cos(t),Math.sin(t)];
+    let denom;
+    if(!dual){ const Au=mul2(A,u); denom=norm_p_vec(Au,p); }
+    else { const Ait=mul2(AinvT,u); denom=norm_p_vec(Ait,pstar); }
+    const r=1/denom;
+    const w=[u[0]*r,u[1]*r];
+    pts.push(worldToScreen(w));
+  }
+  ctx.beginPath(); ctx.moveTo(pts[0][0],pts[0][1]); for(let i=1;i<pts.length;i++){ ctx.lineTo(pts[i][0],pts[i][1]); }
+  ctx.closePath();
+  ctx.lineWidth=1.5; ctx.strokeStyle = dual? '#6f3a56' : '#2a5a36'; ctx.stroke();
+}
+
+function drawConic(){
+  // compute marching squares in world box
+  const minW=screenToWorld([0,canvas.height]);
+  const maxW=screenToWorld([canvas.width,0]);
+  const nx=Math.floor(state.res*(canvas.width/1000));
+  const ny=Math.floor(state.res*(canvas.height/1000));
+  const paths=contourMarch(minW[0],maxW[0],minW[1],maxW[1], nx,ny);
+  ctx.lineWidth=2; ctx.strokeStyle= '#79c0ff';
+  for(const path of paths){
+    ctx.beginPath();
+    for(let i=0;i<path.length;i++){
+      const p=worldToScreen(path[i]);
+      if(i===0) ctx.moveTo(p[0],p[1]); else ctx.lineTo(p[0],p[1]);
+    }
+    ctx.stroke();
+  }
+}
+
+function drawTestPoint(){
+  const P=state.testP; const p=worldToScreen(P);
+  ctx.fillStyle='#9dd6ff'; ctx.beginPath(); ctx.arc(p[0],p[1],5,0,TAU); ctx.fill();
+  // distances
+  const d1=metricDist(P,state.F1), d2=metricDist(P,state.F2); const dl=lineDistance(P);
+  ctx.fillStyle=getCss('--muted');
+  ctx.fillText(`d(P,F1)=${d1.toFixed(3)} | d(P,F2)=${d2.toFixed(3)} | d(P,직선)=${dl.toFixed(3)}`, p[0]+8, p[1]-8);
+  const f=fieldValue(P);
+  const pass=Math.abs(f)<0.02*(1+Math.abs(d1)+Math.abs(d2));
+  ctx.fillStyle= pass? getCss('--ok') : getCss('--err');
+  ctx.fillText(pass?'정의 만족 ✓':'정의 불일치 ✗', p[0]+8, p[1]+10);
+}
+
+// ====== 수식 박스 ======
+function updateMath(){
+  const pTxt = (state.metric==='lp')? `p=${state.p.toFixed(2)}` : (state.metric==='l1'? 'p=1' : state.metric==='linf'? 'p=\infty' : 'p=2');
+  const A = `A= D R^\top,\\ D=\\mathrm{diag}(1/\\alpha,1/\\beta),\\ R=R_\theta`;
+  let html = `<p>메트릭: $\\|x\\| = \\|A x\\|_{p}$ (${pTxt}). ${A}</p>`;
+  if(state.type==='ellipse') html += `<p><b>타원</b>: $d(x,F_1)+d(x,F_2)=s$, 현재 $s=${state.sumS.toFixed(2)}$.</p>`;
+  if(state.type==='hyperbola') html += `<p><b>쌍곡선</b>: $|d(x,F_1)-d(x,F_2)|=h$, 현재 $h=${state.diffH.toFixed(2)}$.</p>`;
+  if(state.type==='parabola') html += `<p><b>포물선</b>: $d(x,F)=\\mathrm{dist}(x,L)$, $L=\\{z: \\langle n,z\\rangle=b\\}$.</p>`;
+  if(state.type==='apollonius') html += `<p><b>아폴로니우스</b>: $d(x,F_1)=k\,d(x,F_2)$, 현재 $k=${state.ratioK.toFixed(2)}$.</p>`;
+  html += `<p>직선거리: $\\mathrm{dist}(x,L)=\\dfrac{|\\langle n,x\\rangle-b|}{\\|n\\|_*}$, $\\|n\\|_*=\\|A^{-\\top}n\\|_{p^*}$.</p>`;
+  mathBox.innerHTML=html; if(window.MathJax) MathJax.typesetPromise();
+}
+
+// ====== 이벤트 & 상호작용 ======
+conicType.addEventListener('change',()=>{state.type=conicType.value; toggleParam(); syncControls(); draw();});
+metricSel.addEventListener('change',()=>{state.metric=metricSel.value; pRow.style.display=(state.metric==='lp')?'':'none'; syncControls(); draw();});
+pVal.addEventListener('input',()=>{state.p=parseFloat(pVal.value); pLabel.textContent=state.p.toFixed(2); draw(); updateMath();});
+scaleX.addEventListener('input',()=>{state.scale[0]=parseFloat(scaleX.value); scaleXLabel.textContent=state.scale[0].toFixed(2); draw();});
+scaleY.addEventListener('input',()=>{state.scale[1]=parseFloat(scaleY.value); scaleYLabel.textContent=state.scale[1].toFixed(2); draw();});
+theta.addEventListener('input',()=>{state.theta=parseFloat(theta.value)*DEG; thetaLabel.textContent=(state.theta/DEG|0)+"°"; draw();});
+showUnit.addEventListener('change',()=>{state.show.unit=showUnit.checked; draw();});
+showDual.addEventListener('change',()=>{state.show.dual=showDual.checked; draw();});
+sumS.addEventListener('input',()=>{state.sumS=parseFloat(sumS.value); sumSLabel.textContent=state.sumS.toFixed(2); draw();});
+diffH.addEventListener('input',()=>{state.diffH=parseFloat(diffH.value); diffHLabel.textContent=state.diffH.toFixed(2); draw();});
+parabVal.addEventListener('input',()=>{state.parabVal=parseFloat(parabVal.value); parabValLabel.textContent=state.parabVal.toFixed(2); draw();});
+ratioK.addEventListener('input',()=>{state.ratioK=parseFloat(ratioK.value); ratioKLabel.textContent=state.ratioK.toFixed(2); draw();});
+phi.addEventListener('input',()=>{state.linePhi=parseFloat(phi.value)*DEG; phiLabel.textContent=(state.linePhi/DEG|0)+"°"; draw();});
+bLine.addEventListener('input',()=>{state.lineB=parseFloat(bLine.value); bLabel.textContent=state.lineB.toFixed(2); draw();});
+showGrid.addEventListener('change',()=>{state.show.grid=showGrid.checked; draw();});
+showAxes.addEventListener('change',()=>{state.show.axes=showAxes.checked; draw();});
+showFeatures.addEventListener('change',()=>{state.show.features=showFeatures.checked; draw();});
+res.addEventListener('input',()=>{state.res=parseInt(res.value,10); resLabel.textContent=state.res; draw();});
+testMode.addEventListener('change',()=>{state.testMode=testMode.checked; hTest.style.display=state.testMode?"":"none"; draw();});
+
+resetBtn.addEventListener('click',()=>{Object.assign(state,{
+  type:'ellipse', metric:'l2', p:2, scale:[1,1], theta:0,
+  F1:[-3,0], F2:[3,0], linePhi:0, lineB:0,
+  sumS:10, diffH:4, parabVal:3, ratioK:1.4,
+  show:{grid:true, axes:true, features:true, unit:true, dual:false}, view:{cx:0,cy:0,scale:40}, res:220,
+  testMode:false, testP:[1,2]
+}); syncControls(); draw();});
+
+pngBtn.addEventListener('click',()=>{
+  const a=document.createElement('a'); a.download='conics_lab.png'; a.href=canvas.toDataURL('image/png'); a.click();
+});
+
+saveBtn.addEventListener('click',()=>{ stateBox.value=JSON.stringify(state,null,2); stateBox.focus(); stateBox.select(); });
+loadBtn.addEventListener('click',()=>{ try{ const s=JSON.parse(stateBox.value); Object.assign(state,s); syncControls(); draw(); }catch(e){ alert('JSON 파싱 실패'); }});
+
+function toggleParam(){
+  $('#paramEllipse').style.display = state.type==='ellipse'? '' : 'none';
+  $('#paramHyper').style.display   = state.type==='hyperbola'? '' : 'none';
+  $('#paramParab').style.display   = state.type==='parabola'? '' : 'none';
+  $('#paramApoll').style.display   = state.type==='apollonius'? '' : 'none';
+}
+
+// ====== 드래그 핸들 & 팬/줌 ======
+let dragging=null; let dragOffset=[0,0]; let spaceHold=false; let panning=false;
+
+function setHandlePos(el, world){ const s=worldToScreen(world); el.style.left=s[0]+"px"; el.style.top=s[1]+"px"; }
+
+function onHandleDown(which, ev){ ev.preventDefault(); dragging=which; document.body.style.userSelect='none'; }
+
+hF1.addEventListener('mousedown',e=>onHandleDown('F1',e));
+hF2.addEventListener('mousedown',e=>onHandleDown('F2',e));
+hTest.addEventListener('mousedown',e=>onHandleDown('TEST',e));
+
+wrap.addEventListener('mousedown',e=>{
+  if(spaceHold){ panning=true; dragOffset=[e.clientX, e.clientY]; }
+});
+
+window.addEventListener('mousemove',e=>{
+  if(dragging){
+    const pos=[e.clientX - wrap.getBoundingClientRect().left, e.clientY - wrap.getBoundingClientRect().top];
+    const w=screenToWorld(pos);
+    if(dragging==='F1'){ state.F1=w; setHandlePos(hF1,w); f1Label.textContent=`(${w[0].toFixed(2)}, ${w[1].toFixed(2)})`; }
+    if(dragging==='F2'){ state.F2=w; setHandlePos(hF2,w); f2Label.textContent=`(${w[0].toFixed(2)}, ${w[1].toFixed(2)})`; }
+    if(dragging==='TEST'){ state.testP=w; setHandlePos(hTest,w); }
+    draw();
+  } else if(panning){
+    const dx=e.clientX - dragOffset[0]; const dy=e.clientY - dragOffset[1]; dragOffset=[e.clientX,e.clientY];
+    state.view.cx -= dx/state.view.scale; state.view.cy += dy/state.view.scale; updateHandles(); draw();
+  }
+});
+window.addEventListener('mouseup',()=>{ dragging=null; panning=false; document.body.style.userSelect=''; });
+
+window.addEventListener('keydown',e=>{ if(e.code==='Space'){ spaceHold=true; wrap.style.cursor='grab'; } if(e.key==='r' || e.key==='R'){ resetBtn.click(); } });
+window.addEventListener('keyup',e=>{ if(e.code==='Space'){ spaceHold=false; wrap.style.cursor=''; }});
+
+wrap.addEventListener('wheel',e=>{ e.preventDefault(); const mouse=[e.clientX - wrap.getBoundingClientRect().left, e.clientY - wrap.getBoundingClientRect().top]; const world=screenToWorld(mouse);
+  const k=Math.exp(-e.deltaY*0.001);
+  const oldScale=state.view.scale; state.view.scale=clamp(state.view.scale*k,10,600);
+  // zoom about cursor: adjust center to keep world point under cursor fixed
+  const newScreen=worldToScreen(world);
+  state.view.cx += (world[0]-state.view.cx) - (mouse[0]-canvas.width/2)/state.view.scale;
+  state.view.cy += (world[1]-state.view.cy) + (mouse[1]-canvas.height/2)/state.view.scale;
+  updateHandles(); draw();
+},{passive:false});
+
+// ====== 초기화 ======
+function init(){
+  // set size responsive
+  const resize=()=>{ const r=wrap.getBoundingClientRect(); canvas.width=r.width; canvas.height=r.height; draw(); updateHandles(); };
+  new ResizeObserver(resize).observe(wrap);
+  syncControls(); toggleParam(); resize();
+}
+
+init();
+</script>
+</body>
+</html>
